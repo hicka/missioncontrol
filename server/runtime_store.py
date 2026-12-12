@@ -46,6 +46,10 @@ def _ensure():
     # Which session is waiting on the answer, so it goes back to that one.
     if "session" not in columns:
         c.execute("ALTER TABLE approvals ADD COLUMN session TEXT")
+    # What the agent says it is asking for, in its own words. The reason beside it is
+    # what the code found; this is a claim, and is shown as one.
+    if "request" not in columns:
+        c.execute("ALTER TABLE approvals ADD COLUMN request TEXT NOT NULL DEFAULT ''")
     c.commit()
 
 
@@ -226,16 +230,18 @@ def decisions(limit=100, kind: str | None = None) -> list[dict]:
         return _rows(c.execute("SELECT * FROM decisions ORDER BY ts DESC LIMIT ?", (limit,)))
 
 
-def approval_create(agent: str, command: str, cwd: str, reason: str, kind: str = "command") -> dict:
+def approval_create(agent: str, command: str, cwd: str, reason: str, kind: str = "command",
+                    request: str = "") -> dict:
     aid, now = uuid.uuid4().hex[:12], time.time()
     import session as sess
     current = sess.CURRENT.get()
     with db._lock:
         _ensure()
         c = db._db()
-        c.execute("INSERT INTO approvals (id, ts, updated, agent, command, cwd, reason, status, result, kind, session) "
-                  "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                  (aid, now, now, agent, command, cwd, reason, "pending", "", kind, current.id if current else None))
+        c.execute("INSERT INTO approvals (id, ts, updated, agent, command, cwd, reason, status, result, kind, session, "
+                  "request) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (aid, now, now, agent, command, cwd, reason, "pending", "", kind, current.id if current else None,
+                   request))
         c.commit()
         return _rows(c.execute("SELECT * FROM approvals WHERE id=?", (aid,)))[0]
 

@@ -914,13 +914,14 @@ private struct ReviewPane: View {
             }
             Text("\(store.name(item.agent.str)) wants to run this in \(item.detail.str). Running it runs exactly what is shown.")
                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+            if !item.request.str.isEmpty { StatedRequest(who: store.name(item.agent.str), text: item.request.str, onDark: true) }
             ScrollView {
                 Text(item.title.str).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(11)
             }
             .frame(maxHeight: 240)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            if !item.reason.str.isEmpty { Text(item.reason.str).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true) }
+            if !item.reason.str.isEmpty { Text(verbatim: "Held because \(item.reason.str).").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true) }
             if let prior = priorNote { Text(prior).font(.system(size: 12)).foregroundStyle(MC.warn).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()

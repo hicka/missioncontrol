@@ -364,6 +364,7 @@ function approvalCardHtml(id) {
     return `<div class="held-card" data-approval="${esc(id)}">
       <div class="held-head"><svg class="i"><use href="#i-shield"/></svg><div><strong>${esc(who)} wants to ${tool ? "call a tool" : "run a command"}</strong>
         ${context ? `<small>${esc(context)}</small>` : ""}</div></div>
+      ${a.request ? `<div class="held-ask"><span>${esc(who)} says</span>${esc(a.request)}</div>` : ""}
       ${chips ? `<div class="mod-chips">${chips}</div>` : ""}
       <pre class="out cmd whole">${esc(whole ? command : lines.slice(0, APPR_PREVIEW).join("\n"))}</pre>
       ${whole ? "" : `<button class="link" data-appr="all">Show all ${lines.length} lines</button>`}

@@ -38,13 +38,16 @@ def client(tmp_path, monkeypatch):
         db._conn.close()
 
 
+ASK = "Remove every scheduled entry on this Mac so the old nightly export stops running."
+
+
 def _held(monkeypatch, command="crontab -r", agent="atlas"):
     async def fake_noul(state, instructions, criteria=None):
         return 0.93
     monkeypatch.setattr(decide, "configured", lambda: True)
     monkeypatch.setattr(decide, "noul", fake_noul)
     monkeypatch.setattr(tools, "_guard_on", lambda: True)
-    out = asyncio.run(tools.run_terminal(command, "~", "~", agent=agent))
+    out = asyncio.run(tools.run_terminal(command, "~", "~", agent=agent, request=ASK))
     assert "held for approval" in out
     return store.approvals(status="pending")[0]
 
@@ -54,6 +57,14 @@ def test_the_refusal_records_who_wanted_what(monkeypatch):
     assert row["agent"] == "atlas"
     assert row["command"] == "crontab -r"
     assert row["status"] == "pending"
+
+
+def test_the_owner_is_shown_what_the_agent_says_it_is_asking_for(monkeypatch, client):
+    row = _held(monkeypatch)
+    assert row["request"] == ASK
+    assert client.get(f"/api/approvals/{row['id']}").json()["approval"]["request"] == ASK
+    item = next(i for i in asyncio.run(main._inbox()) if i["id"] == row["id"])
+    assert item["request"] == ASK and item["reason"].startswith("it looks like something you would want")
 
 
 def test_approving_runs_exactly_what_was_judged(monkeypatch, client):

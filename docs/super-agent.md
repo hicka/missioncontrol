@@ -97,6 +97,11 @@ a failed delivery and the tunnel's address changes when it restarts.
   that did not already reach their phone. Where the code that held it can say why (it reaches
   the network, it touches a file where keys live, it changes something outside this Mac), the
   notice says so. The Router gets a line saying they have been told.
+- Nothing is held until whoever wants it run has said what it is asking for. A call that
+  would wait for the owner and carries no `request` goes back to the agent, which sends it
+  again with one or two sentences on exactly what it will do, to what, and why. The owner sees
+  those words under the agent's name, next to what the code found in the command. The first
+  is a claim and the second is not, so they are never merged into one line.
 - A report read in the same batch as the owner's message is still news for them: answering
   the message does not leave what is said of the report with nobody to hear it.
 - A Worker's question stays on the session until answered: on the Router's board, in

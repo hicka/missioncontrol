@@ -632,11 +632,12 @@ async def _inbox() -> list[dict]:
             continue
         if a.get("kind") == "mcp":
             items.append({"kind": "tool", "id": a["id"], "agent": a["agent"], "ts": a["ts"],
-                          "title": a["command"], "detail": a["cwd"], "reason": a["reason"]})
+                          "title": a["command"], "detail": a["cwd"], "reason": a["reason"],
+                          "request": a.get("request") or ""})
             continue
         items.append({"kind": "command", "id": a["id"], "agent": a["agent"], "ts": a["ts"],
                       "title": a["command"], "detail": a["cwd"], "reason": a["reason"],
-                      "prior": _approval_context(a, every)})
+                      "request": a.get("request") or "", "prior": _approval_context(a, every)})
     for j in jobs:
         items.append({"kind": "job", "id": j["id"], "agent": j["agent"], "ts": j["ts"],
                       "title": j["name"], "detail": j["task"], "schedule": j["schedule"],

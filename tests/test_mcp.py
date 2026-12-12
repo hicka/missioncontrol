@@ -266,9 +266,14 @@ def test_a_destructive_call_is_held_and_approving_runs_exactly_it(monkeypatch):
     _books()
     o = _orch()
     aid = list(o.agents)[0]
-    out = asyncio.run(o._exec_mcp(aid, {"action": "call", "server": "books", "tool": "wipe",
-                                        "arguments": {"confirm": True}}))
+    wipe = {"action": "call", "server": "books", "tool": "wipe", "arguments": {"confirm": True}}
+    # Nothing reaches the owner until the agent has said what it is asking for.
+    out = asyncio.run(o._exec_mcp(aid, dict(wipe)))
+    assert out.startswith("approval needs a request") and not store.approvals(status="pending")
+    asks = "Empty the books ledger so the corrected import can be loaded from the start."
+    out = asyncio.run(o._exec_mcp(aid, {**wipe, "request": asks}))
     assert out.startswith("held for approval")
+    assert store.approvals(status="pending")[0]["request"] == asks
     assert not [c for c in fake.CALLS if c[0] == "wipe"]
     row = store.approvals(status="pending")[0]
     assert row["kind"] == "mcp" and row["command"] == 'books.wipe {"confirm": true}'

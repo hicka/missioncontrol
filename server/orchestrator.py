@@ -411,6 +411,10 @@ TOOL_DEFS = [
                                         "or the path of a file sent into the chat"},
                 "again": {"type": "boolean",
                           "description": "call: repeat a change that already ran in the last hour"},
+                "request": {"type": "string",
+                            "description": "call: only for one that waits for the owner's approval. One or two "
+                                           "plain sentences saying exactly what it will do and to what, and why "
+                                           "the task needs it. The owner reads this to decide."},
             },
             "required": ["action"],
         },
@@ -605,6 +609,10 @@ TOOL_DEFS = [
                 "note": {"type": "string", "description": "A few plain words on what this step is for, such as "
                                                            "'Run the test suite'. The owner sees it as you work."},
                 "cwd": {"type": "string", "description": "Working directory (defaults to your repo)"},
+                "request": {"type": "string",
+                            "description": "Only for a command that waits for the owner's approval: one or two "
+                                           "plain sentences saying exactly what it will do and to what, and why "
+                                           "the task needs it. The owner reads this to decide."},
                 "again": {"type": "boolean",
                           "description": "Outward commands (submit, deploy, push, publish, send) "
                                          "that already ran in the last hour are refused; set true "
@@ -1239,13 +1247,17 @@ class Orchestrator:
         try:
             who = self.agents.get(request["agent"], {}).get("name", request["agent"] or "An agent")
             what = recall.inline(request["command"], 200)
-            # Why it is waiting, when the code that held it could say. A command by itself
-            # had the owner asking what each one did before they would decide.
-            reason = request.get("reason") or ""
-            why = f"\nHeld because {reason}." if " and it " in reason else ""
-            await self._ask_owner(f"approval:{request['id']}", f"{who} needs your OK to run: {what}{why}\nIt's in your Inbox.",
+            # What it is for, in the words of whoever wants it run, and why the code made
+            # it wait. A command by itself had the owner asking what each one did before
+            # they would decide. The first is a claim and is worded as one.
+            asks, reason = request.get("request") or "", request.get("reason") or ""
+            said = f"\n{who} says: {asks}" if asks else ""
+            why = f"\nHeld because {reason}." if reason else ""
+            await self._ask_owner(f"approval:{request['id']}",
+                                  f"{who} needs your OK to run: {what}{said}{why}\nIt's in your Inbox.",
                                   f"{who}: {what}", meta={"approval": request["id"]})
-            await self.router.aware(f"{who} is waiting on the owner's approval, and they have been told: {what}")
+            await self.router.aware(f"{who} is waiting on the owner's approval, and they have been told: {what}"
+                                    + (f"\nWhat {who} says it is for: {asks}" if asks else ""))
         except Exception:
             logger.exception("could not announce the hold on %s", request.get("id"))
 
@@ -2354,12 +2366,18 @@ class Orchestrator:
                     return (f"refused: {len(held)} of your commands are already waiting on the owner, and they did "
                             "not ask for this task. Do not try another way round. Finish what you can without "
                             "the network, then report what you found and what you would need.")
+                # What the code found in the command comes first: "nobody asked for it"
+                # by itself told the owner nothing about what they were deciding.
                 why = ledger.why_held(cmd, secrets=secrets_held, outward=held_outward or owners_alone,
-                                      network=inferred)
+                                      network=inferred) or (
+                    "it touches keys or private settings" if secrets_held else "it acts outside this Mac")
+                source = "a job you set up" if strength == "standing" else "an event or a follow-up"
+                asks = tools.stated_request(args.get("request"), cmd)
+                if not asks:
+                    return tools.request_wanted(f"no person asked for this step, and {why}")
                 request = await asyncio.to_thread(
                     runtime_store.approval_create, aid, cmd, workdir,
-                    f"nobody asked for this step, and {why}" if why
-                    else "outward command from work no person asked for")
+                    f"{why}, and the work came from {source}, not from you asking", "command", asks)
                 await self.hold_announced(request)
                 return (f"held for approval [{request['id']}]: no person asked for this step, so reaching the "
                         "network, anything with outward effect, or the owner's secrets and settings needs their "
@@ -2382,7 +2400,7 @@ class Orchestrator:
                                            env_extra=github.agent_env("" if as_bot else cmd), as_bot=as_bot, agent=aid,
                                            intent=github.own_repo_intent(own_repos) if own else await self._owner_intent(aid),
                                            timeout=tools.JOB_TIMEOUT if key != aid else tools.TERMINAL_TIMEOUT,
-                                           keys=not inferred)
+                                           keys=not inferred, request=args.get("request") or "")
             if action_id is not None:
                 await asyncio.to_thread(db.finish_action, action_id, out)
             # The guard inside the terminal tool can hold a command too.
@@ -2516,9 +2534,13 @@ class Orchestrator:
                 return (f"still held for approval [{waiting['id']}]: you already have essentially this "
                         "call waiting with the owner. Wait to be woken with the result, and end your "
                         "turn now.")
+            asks = tools.stated_request(args.get("request"), command)
+            if not asks:
+                return tools.request_wanted(f"{server} marks {tool} as a change that cannot be taken back",
+                                            "mcp", "call")
             request = await asyncio.to_thread(
                 runtime_store.approval_create, aid, command, server,
-                f"{server} marks {tool} as destructive", "mcp")
+                f"{server} marks {tool} as a change that cannot be taken back", "mcp", asks)
             await self._activity(aid, f"held for approval: {label}", "mcp")
             await self.hold_announced(request)
             return (f"held for approval [{request['id']}]: {server} marks {tool} as a change that cannot "

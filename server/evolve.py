@@ -673,7 +673,7 @@ _NOISE = re.compile(r"\b[0-9a-f]{7,40}\b|\b\d+(\.\d+)*\b")
 # wrong, and they read alike whatever was refused, so they would pool into one
 # meaningless pattern. Holds are the owner's to answer, not a lesson's.
 _NOT_MISTAKES = re.compile(r"^(error:\s*)?(refused: this exact|turn tool budget exhausted|skill tool budget|"
-                           r"skill deadline|(still )?held for approval|blocked by policy|blocked for the bot|"
+                           r"skill deadline|(still )?held for approval|approval needs a request|blocked by policy|blocked for the bot|"
                            r"cancelled by the owner)", re.I)
 
 

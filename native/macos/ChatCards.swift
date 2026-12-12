@@ -78,6 +78,25 @@ struct CommandEffects: Equatable {
 /// A command an agent was not allowed to run on its own, drawn from its record and kept
 /// current: waiting with the command in full, then what became of it. Approving is only
 /// offered once all of it is on screen, because whatever is approved runs exactly as shown.
+/// What an agent says a held step is for, in its own words. It is a claim, so it carries
+/// the name of whoever made it and sits apart from what the code found in the command.
+struct StatedRequest: View {
+    let who: String
+    let text: String
+    var onDark = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "\(who) says").font(.system(size: 11))
+                .foregroundStyle(onDark ? AnyShapeStyle(.white.opacity(0.55)) : AnyShapeStyle(.secondary))
+            Text(verbatim: text).font(.system(size: 12.5))
+                .foregroundStyle(onDark ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct ApprovalCard: View {
     @Environment(Store.self) private var store
     let id: String
@@ -130,6 +149,7 @@ struct ApprovalCard: View {
                 Spacer(minLength: 8)
                 Text(ago(row.ts.num)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
+            if !row.request.str.isEmpty { StatedRequest(who: store.name(row.agent.str), text: row.request.str) }
             if !isTool(row) { effects(CommandEffects(command)) }
             VStack(alignment: .leading, spacing: 0) {
                 // Wrapped, never scrolled sideways: a line running off the edge would be
@@ -149,7 +169,7 @@ struct ApprovalCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             if !row.reason.str.isEmpty {
-                Text(row.reason.str).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "Held because \(row.reason.str).").font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let prior = priorNote(row.prior) {
                 Label(prior, systemImage: "clock.arrow.circlepath").font(.system(size: 11.5)).foregroundStyle(.secondary)

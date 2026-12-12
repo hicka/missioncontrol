@@ -150,13 +150,15 @@ INFERRED_NOTE = (
     "\nAUTHORITY: No person is asking for this right now: it came from a policy or an event, or it is a follow-up on "
     "a task already reported finished. Commands with outward effect (push, deploy, publish, sending anything), network "
     "clients like curl, and anything touching the owner's settings, keys or private data are held for their approval, "
-    "and every one of those costs them attention. Pushing to the branch of a PR you opened stays open, and so does "
+    "and every one of those costs them attention. If one is worth it, set `request` on the call: exactly what it does, "
+    "to what, and why. Pushing to the branch of a PR you opened stays open, and so does "
     "reading through gh. Stay on the task and work in its repository. Do not go looking around the machine. If you "
     "still cannot get further, do not try variations: report what you found and what you would need."
 )
 STANDING_NOTE = (
     "\nAUTHORITY: This came from a job the owner set up, which is not the owner asking for anything outward. A push, "
-    "deploy, merge or message is held for their approval, and so is anything touching their keys. Report what you found "
+    "deploy, merge or message is held for their approval, and so is anything touching their keys. A held call needs "
+    "`request`: exactly what it does, to what, and why. Report what you found "
     "rather than acting on it unless the job's own instructions name that exact step and they have approved it."
 )
 FINISH_LINE_NOTE = (

@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from test_kernel import (isolated, say, call, flat, last_input, Model, until, make, chat, second,  # noqa: F401
+from test_kernel import (ASK, isolated, say, call, flat, last_input, Model, until, make, chat, second,  # noqa: F401
                          dispatch_first, wind_down, owner_trigger)
 import db
 import github
@@ -216,7 +216,7 @@ def test_a_held_command_reaches_the_owner_and_the_router_knows(isolated, monkeyp
         model.router = [say("Hi.")]
         await o.user_message(f"dm:{o.lead}", "hi", source="imessage", chat_guid="+960")
         await until(lambda: sends)
-        model.worker = [call("terminal", command="git push origin main"), say("NO_REPLY")]
+        model.worker = [call("terminal", request=ASK, command="git push origin main"), say("NO_REPLY")]
         await o.workers.spawn(second(o), "t", "", [], strength="inferred")
         await until(lambda: runtime_store.approvals("pending"))
         await until(lambda: any("needs your OK" in s[2] and "git push origin main" in s[2] for s in sends))
@@ -233,7 +233,7 @@ def test_a_held_command_pushes_when_no_channel_carried_it(isolated, monkeypatch)
 
     async def main():
         o = make(monkeypatch)
-        model.worker = [call("terminal", command="git push origin main"), say("NO_REPLY")]
+        model.worker = [call("terminal", request=ASK, command="git push origin main"), say("NO_REPLY")]
         await o.workers.spawn(second(o), "t", "", [], strength="inferred")
         await until(lambda: push.notify.await_count)
         assert push.notify.await_args.kwargs.get("force") is True
@@ -249,7 +249,7 @@ def test_a_held_command_notice_names_its_approval_and_stays_one_bubble(isolated,
 
     async def main():
         o = make(monkeypatch)
-        model.worker = [call("terminal", command="git status\n\ngit push origin main"), say("NO_REPLY")]
+        model.worker = [call("terminal", request=ASK, command="git status\n\ngit push origin main"), say("NO_REPLY")]
         await o.workers.spawn(second(o), "t", "", [], strength="inferred")
         await until(lambda: runtime_store.approvals("pending"))
         held = runtime_store.approvals("pending")[0]
@@ -257,6 +257,40 @@ def test_a_held_command_notice_names_its_approval_and_stays_one_bubble(isolated,
         notices = [m for m in chat(o, sender=o.lead) if "git push origin main" in m["text"] or "needs your OK" in m["text"]]
         assert len(notices) == 1
         assert notices[0]["meta"]["approval"] == held["id"]
+        await wind_down(o)
+    asyncio.run(main())
+
+
+def test_a_step_nobody_asked_for_is_held_only_once_it_says_what_it_is_for(isolated, monkeypatch):
+    # The card read "held because nobody asked for it", which is no help in deciding. The
+    # agent is sent back to say exactly what it wants, and only then is the owner told.
+    monkeypatch.setattr(tools, "run_terminal", AsyncMock(return_value="exit 0"))
+    monkeypatch.setattr(push, "notify", AsyncMock(return_value=True))
+    said = asyncio.Event()
+
+    async def with_its_request(_):
+        await said.wait()
+        return call("terminal", command="git push origin main", request=ASK)
+    model = Hold(monkeypatch, worker=[call("terminal", command="git push origin main"), with_its_request,
+                                      call("report", status="dropped", summary="x")])
+
+    async def main():
+        o = make(monkeypatch)
+        await o.workers.spawn(second(o), "t", "", [], strength="standing")
+        await until(lambda: len(model.worker_calls) >= 2)
+        assert "approval needs a request" in flat(model.worker_calls[1]["messages"][-1])
+        assert "it changes something outside this Mac (git push)" in flat(model.worker_calls[1]["messages"][-1])
+        assert not runtime_store.approvals("pending")
+        assert not any("needs your OK" in m["text"] for m in chat(o, sender=o.lead))
+        said.set()
+        await until(lambda: runtime_store.approvals("pending"))
+        held = runtime_store.approvals("pending")
+        assert len(held) == 1 and held[0]["request"] == ASK
+        assert held[0]["reason"] == ("it changes something outside this Mac (git push), and the work came from "
+                                     "a job you set up, not from you asking")
+        name = o.agents[second(o)]["name"]
+        await until(lambda: any(f"{name} says: {ASK}" in m["text"] for m in chat(o, sender=o.lead)))
+        tools.run_terminal.assert_not_called()
         await wind_down(o)
     asyncio.run(main())
 
@@ -1145,7 +1179,7 @@ def test_a_job_or_pulse_cannot_act_outward_on_its_own(isolated, monkeypatch):
     ran = AsyncMock(return_value="exit 0\ndeployed")
     monkeypatch.setattr(tools, "run_terminal", ran)
     monkeypatch.setattr(push, "notify", AsyncMock(return_value=True))
-    model = Hold(monkeypatch, worker=[call("terminal", command="bin/envoyer deploy 12345"), say("NO_REPLY")])
+    model = Hold(monkeypatch, worker=[call("terminal", request=ASK, command="bin/envoyer deploy 12345"), say("NO_REPLY")])
 
     async def main():
         o = make(monkeypatch)
@@ -1164,9 +1198,9 @@ def test_work_on_a_pr_it_opened_can_push_to_that_branch_and_nothing_else(isolate
 
     async def main():
         o = make(monkeypatch)
-        model.worker = [call("terminal", command="git push origin fix-footer"),
-                        call("terminal", command="git push origin main"),
-                        call("terminal", command="git push --force origin fix-footer"),
+        model.worker = [call("terminal", request=ASK, command="git push origin fix-footer"),
+                        call("terminal", request=ASK, command="git push origin main"),
+                        call("terminal", request=ASK, command="git push --force origin fix-footer"),
                         call("report", status="ready", summary="ok")]
         row = store.session_create("worker", second(o), title="t", status="idle", strength="inferred",
                                    meta={"prs": {"github:a/b#7": "fix-footer"}})
@@ -2811,7 +2845,7 @@ def test_what_only_the_owners_login_may_do_is_held_for_work_they_did_not_ask_for
     ran = AsyncMock(return_value="exit 0")
     monkeypatch.setattr(tools, "run_terminal", ran)
     monkeypatch.setattr(push, "notify", AsyncMock(return_value=True))
-    Hold(monkeypatch, worker=[call("terminal", command=command), call("report", status="dropped", summary="x")])
+    Hold(monkeypatch, worker=[call("terminal", request=ASK, command=command), call("report", status="dropped", summary="x")])
 
     async def main():
         o = make(monkeypatch)
@@ -5277,15 +5311,18 @@ def test_a_held_command_says_why_it_was_held(isolated, monkeypatch):
     # The owner asked "what does the command do?" of three notices in one evening.
     monkeypatch.setattr(tools, "run_terminal", AsyncMock(return_value="exit 0"))
     monkeypatch.setattr(push, "notify", AsyncMock(return_value=True))
-    Hold(monkeypatch, worker=[call("terminal", command="curl -s https://example.com/x"),
+    Hold(monkeypatch, worker=[call("terminal", request=ASK, command="curl -s https://example.com/x"),
                               call("report", status="dropped", summary="x")])
 
     async def main():
         o = make(monkeypatch)
         await o.workers.spawn(second(o), "t", "", [], strength="inferred")
         await until(lambda: runtime_store.approvals("pending"))
-        assert "it reaches the network (curl)" in runtime_store.approvals("pending")[0]["reason"]
-        await until(lambda: any("Held because nobody asked" in m["text"] for m in chat(o, sender=o.lead)))
+        held = runtime_store.approvals("pending")[0]
+        assert held["reason"].startswith("it reaches the network (curl), and the work came from an event")
+        assert held["request"] == ASK
+        await until(lambda: any("Held because it reaches the network (curl)" in m["text"] and f"says: {ASK}" in m["text"]
+                               for m in chat(o, sender=o.lead)))
         await wind_down(o)
     asyncio.run(main())
 
