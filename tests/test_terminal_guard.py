@@ -42,8 +42,11 @@ def _judge(monkeypatch, probability, on=True):
     return asked
 
 
-def _run(cmd, cwd="~/project"):
-    return asyncio.run(tools.run_terminal(cmd, cwd, cwd))
+ASK = "Clear the stale scheduled entries so the nightly export stops running twice."
+
+
+def _run(cmd, cwd="~/project", request=ASK):
+    return asyncio.run(tools.run_terminal(cmd, cwd, cwd, request=request))
 
 
 def test_a_command_the_patterns_missed_is_held_for_the_owner(monkeypatch):
@@ -54,6 +57,26 @@ def test_a_command_the_patterns_missed_is_held_for_the_owner(monkeypatch):
     assert "held for approval" in out
     row = store.approvals(status="pending")[0]
     assert row["command"] == "crontab -r" and row["id"] in out
+
+
+@pytest.mark.parametrize("said", ["", "needed for the task", "crontab -r", "  crontab   -r "])
+def test_nothing_reaches_the_owner_until_the_agent_says_what_it_is_asking_for(monkeypatch, said):
+    """The owner was shown a command with "no one asked for it" under it and had to ask what
+    it was for. A hold with no request, or one that only restates the command, goes back."""
+    _judge(monkeypatch, 0.93)
+    out = _run("crontab -r", request=said)
+    assert out.startswith("approval needs a request") and "`request`" in out
+    assert not store.approvals(status="pending")
+    out = _run("crontab -r")
+    assert "held for approval" in out
+    assert store.approvals(status="pending")[0]["request"] == ASK
+
+
+def test_a_long_request_is_cut_and_laid_on_one_line(monkeypatch):
+    _judge(monkeypatch, 0.93)
+    _run("crontab -r", request="Remove the stale entries\n\nfrom the schedule. " + "word " * 200)
+    kept = store.approvals(status="pending")[0]["request"]
+    assert kept.startswith("Remove the stale entries from the schedule. word") and len(kept) <= tools.REQUEST_MAX
 
 
 def test_routine_cleanup_is_not_refused(monkeypatch):
@@ -170,7 +193,7 @@ def test_a_genuinely_different_command_still_gets_its_own_request(monkeypatch):
 
 def test_another_agents_pending_request_is_not_borrowed(monkeypatch):
     _judge(monkeypatch, 0.9)
-    asyncio.run(tools.run_terminal("crontab -r", "~", "~", agent="devops"))
-    out = asyncio.run(tools.run_terminal("crontab -r", "~", "~", agent="ops"))
+    asyncio.run(tools.run_terminal("crontab -r", "~", "~", agent="devops", request=ASK))
+    out = asyncio.run(tools.run_terminal("crontab -r", "~", "~", agent="ops", request=ASK))
     assert "held for approval" in out and "still held" not in out
     assert len(store.approvals(status="pending")) == 2

@@ -188,9 +188,10 @@ private struct HeldCommandRow: View {
             Text("\(store.name(row.agent.str)) · in \(row.detail.str)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if !row.request.str.isEmpty { StatedRequest(who: store.name(row.agent.str), text: row.request.str) }
             SettingsCode(row.title.str)
             if !row.reason.str.isEmpty {
-                Text(row.reason.str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "Held because \(row.reason.str).").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             PriorDecisionNote(prior: row.prior)
             HStack(spacing: 8) {

@@ -383,7 +383,9 @@
     question: { icon: "inbox", tone: "warn", label: "A worker needs your answer" },
     module: { icon: "puzzle", tone: "info", label: "A module wants to run" },
   };
-  const reasonHtml = (i) => (i.reason ? `<div class="held-reason">${icon("shield")}<span>Held because ${h(i.reason)}</span></div>` : "");
+  // What the agent says the step is for, then what the code found in it. The first is a claim.
+  const reasonHtml = (i) => (i.request ? `<div class="held-ask"><span>${h(agentName(i.agent))} says</span>${h(i.request)}</div>` : "")
+    + (i.reason ? `<div class="held-reason">${icon("shield")}<span>Held because ${h(i.reason)}</span></div>` : "");
   // Three near-identical held commands are impossible to tell apart, so say
   // which one was already answered and what moved since.
   function priorHtml(prior) {

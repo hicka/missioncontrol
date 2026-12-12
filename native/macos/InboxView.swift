@@ -343,6 +343,7 @@ private struct CommandItem: View {
     var body: some View {
         HeldText(text: item.title.str)
         Explanation(who: who, text: " wants to run this in \(item.detail.str). Running it runs exactly what is shown.")
+        if !item.request.str.isEmpty { StatedRequest(who: who, text: item.request.str) }
         ReasonLine(text: item.reason.str)
         PriorNote(prior: item.prior)
         Decisions(choices: approvalChoices(item, store, approve: "Run it"))
@@ -357,6 +358,7 @@ private struct ToolItem: View {
     var body: some View {
         HeldText(text: item.title.str)
         Explanation(who: who, text: " wants to make this change through the \(item.detail.str) MCP server, which marks it as one that cannot be taken back. Approving sends exactly what is shown.")
+        if !item.request.str.isEmpty { StatedRequest(who: who, text: item.request.str) }
         ReasonLine(text: item.reason.str)
         PriorNote(prior: item.prior)
         Decisions(choices: approvalChoices(item, store, approve: "Approve"))
@@ -367,7 +369,7 @@ private struct ReasonLine: View {
     let text: String
     var body: some View {
         if !text.isEmpty {
-            Text(verbatim: text)
+            Text(verbatim: "Held because \(text).")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)

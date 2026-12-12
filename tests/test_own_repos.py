@@ -15,7 +15,7 @@ import github
 import orchestrator
 import runtime_store
 import tools
-from test_kernel import isolated, say, call, flat, Model, until, make, second, wind_down, _review_profile  # noqa: F401
+from test_kernel import ASK, isolated, say, call, flat, Model, until, make, second, wind_down, _review_profile  # noqa: F401
 
 OWN = ["acme/shop"]
 
@@ -146,7 +146,7 @@ def test_everything_else_is_still_held(isolated, monkeypatch, clone, strength, o
         o = make(monkeypatch)
         aid = second(o)
         _owning(o, aid, owned)
-        model.worker = [call("terminal", command=command, cwd=str(clone)), say("NO_REPLY")]
+        model.worker = [call("terminal", request=ASK, command=command, cwd=str(clone)), say("NO_REPLY")]
         await o.workers.spawn(aid, "t", "", [], strength=strength)
         await until(lambda: len(model.worker_calls) >= 2)
         ran.assert_not_called()

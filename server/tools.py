@@ -126,8 +126,32 @@ async def wants_approval(cmd: str, workdir: str, intent: str = "") -> bool:
     return _verdicts[key]
 
 
+# The owner decides from what is in front of them. A command with "nobody asked for it"
+# under it had them asking what each one was for, so whoever wants it run says so first.
+REQUEST_WORDS = 5
+REQUEST_MAX = 400
+
+
+def stated_request(text, command: str = "") -> str:
+    """What the agent says it is asking for, or nothing when there is too little to decide from."""
+    words = " ".join(str(text or "").split())
+    if len(words.split()) < REQUEST_WORDS or words == " ".join((command or "").split()):
+        return ""
+    return words[:REQUEST_MAX]
+
+
+def request_wanted(why: str, tool: str = "terminal", same: str = "command") -> str:
+    """Sent back in place of a hold that came with no request. Nothing reaches the owner
+    until the agent has said what it wants, so they are never shown half a question."""
+    return (f"approval needs a request: {why}, so this waits for the owner, and nothing has been put in front of "
+            f"them yet. They decide from your words. Call {tool} again with the same {same} and `request`: one or "
+            "two plain sentences saying exactly what this will do and to what (name the repository, branch, "
+            "address, file or recipient), and why the task needs it now. Do not restate the command, and do not "
+            "change it.")
+
+
 async def _judged(cmd: str, workdir: str, agent: str = "",
-                  intent: str = "") -> str | None:
+                  intent: str = "", request: str = "") -> str | None:
     """Refuse what the patterns missed. None when allowed, or undecidable."""
     import runtime_store
     if not await wants_approval(cmd, workdir, intent):
@@ -142,9 +166,12 @@ async def _judged(cmd: str, workdir: str, agent: str = "",
                 "waiting with the owner for essentially this command. Editing it and "
                 "sending it again makes two requests for one intention. Wait to be woken "
                 "with the result, and end your turn now.")
+    asks = stated_request(request, cmd)
+    if not asks:
+        return request_wanted("this looks like something the owner would want to be asked about first")
     request = await asyncio.to_thread(
         runtime_store.approval_create, agent or "", cmd, workdir,
-        "flagged as needing the owner's approval")
+        "it looks like something you would want to be asked about first", "command", asks)
     return (f"held for approval [{request['id']}]: this looks like it needs the "
             "owner's say-so before it runs unsupervised. The exact command has been "
             "put in front of them; if they approve it, it runs as written and you "
@@ -275,7 +302,7 @@ def _bot_blocked(cmd: str) -> str | None:
 async def run_terminal(command: str, cwd: str | None, agent_cwd: str,
                        env_extra: dict | None = None, as_bot: bool = False,
                        agent: str = "", judge: bool = True, intent: str = "",
-                       timeout: int = TERMINAL_TIMEOUT, keys: bool = True) -> str:
+                       timeout: int = TERMINAL_TIMEOUT, keys: bool = True, request: str = "") -> str:
     block = _blocked(command) or (_bot_blocked(command) if as_bot else None)
     if block:
         return block
@@ -284,7 +311,7 @@ async def run_terminal(command: str, cwd: str | None, agent_cwd: str,
     if block:
         return block
     if judge:
-        block = await _judged(command, workdir, agent, intent)
+        block = await _judged(command, workdir, agent, intent, request)
         if block:
             return block
     env = _env()
